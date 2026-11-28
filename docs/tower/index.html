@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Высота окна в px вместо 100dvh. В установленном приложении Chrome после перехода
+    // между страницами оставляет у 100dvh старое значение (на 56px больше экрана),
+    // и нижние кнопки уезжают за край. innerHeight при этом верный.
+    (function () {
+      var root = document.documentElement;
+      function setVh() { root.style.setProperty('--vh', window.innerHeight + 'px'); }
+      setVh();
+      addEventListener('resize', setVh);
+      addEventListener('pageshow', setVh);
+      if (window.visualViewport) visualViewport.addEventListener('resize', setVh);
+      addEventListener('load', function () { setVh(); setTimeout(setVh, 300); setTimeout(setVh, 1000); });
+    })();
+  </script>
+  <title>Башня</title>
+  <meta name="description" content="Котёнок-фонарщик Фитиль бежит вверх по круглой башне: полки, двери насквозь, подъёмники, монстрики и погода. 20 башен и случайные.">
+  <meta name="theme-color" content="#2b3a67">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🏮</text></svg>">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Башня">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #27304f;
+      --muted: #66708f;
+      --accent: #ff9f1c;
+      --accent-dark: #d97f06;
+      --card: #fffaf0;
+      --line: #e6dcc6;
+      --vh: 100vh;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      height: var(--vh); overflow: hidden; position: relative; background: #2b3a67; color: var(--ink);
+      font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    button, input { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+
+    /* ---------- Верхняя строка ---------- */
+    .hud {
+      position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; pointer-events: none;
+      padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left));
+    }
+    .chip { background: rgba(255, 250, 240, .9); border-radius: 12px; padding: 5px 9px; font-weight: 900; font-size: 15px; white-space: nowrap; line-height: 1.3; }
+    .chip.name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .space { flex: 1; }
+    .icon-btn { pointer-events: auto; border: none; background: var(--card); border-radius: 12px; width: 42px; height: 42px; font-size: 19px; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); }
+
+    .toast {
+      position: absolute; left: 50%; top: calc(max(8px, env(safe-area-inset-top)) + 54px); transform: translateX(-50%); width: max-content; max-width: min(88vw, 460px);
+      background: rgba(39, 48, 79, .92); color: #fff; border-radius: 14px; padding: 9px 14px; font-weight: 800; font-size: 15px; text-align: center;
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+    }
+    .toast.on { opacity: 1; }
+    .demo { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); transform: translateX(-50%); border: none; background: var(--accent); color: #fff; font-weight: 900; border-radius: 14px; padding: 12px 18px; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 var(--accent-dark); }
+
+    /* ---------- Кнопки на экране ---------- */
+    .controls { position: absolute; left: 0; right: 0; bottom: 0; height: 0; display: none; }
+    body.touch.playing .controls { display: block; }
+    .pad, .jump, .door {
+      position: absolute; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 4px); background: rgba(255, 250, 240, .42);
+      border: 2px solid rgba(255, 255, 255, .6); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); touch-action: none;
+    }
+    .pad { left: max(12px, env(safe-area-inset-left)); width: min(44vw, 176px); height: 84px; border-radius: 26px; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
+    .pad span { display: grid; place-items: center; font-size: 30px; font-weight: 900; }
+    .pad span + span { border-left: 2px solid rgba(255, 255, 255, .45); }
+    .pad span.on, .jump.on { background: rgba(255, 159, 28, .75); }
+    .jump { right: max(12px, env(safe-area-inset-right)); width: 92px; height: 92px; border-radius: 50%; font-size: 34px; font-weight: 900; padding: 0; }
+    .door { right: max(22px, calc(env(safe-area-inset-right) + 10px)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 108px); width: 72px; height: 72px; border-radius: 50%; font-size: 32px; padding: 0; background: rgba(255, 159, 28, .9); animation: pulse 1s infinite; }
+    @keyframes pulse { 50% { transform: scale(1.08); } }
+    @media (prefers-reduced-motion: reduce) { .door { animation: none; } }
+
+    /* ---------- Окна ---------- */
+    .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(20, 26, 52, .5); padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+    .modal { width: min(100%, 520px); max-height: calc(var(--vh) - 24px); overflow: auto; touch-action: pan-y; background: var(--card); border-radius: 22px; padding: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); text-align: center; }
+    .modal h1 { margin: 0; font-size: 30px; font-weight: 900; }
+    .modal h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; }
+    .modal p { margin: 6px 0; line-height: 1.4; font-weight: 600; color: var(--muted); font-size: 15px; }
+    .big { font-size: 56px; line-height: 1.1; }
+    .world { text-align: left; font-weight: 900; margin: 10px 2px 5px; font-size: 15px; }
+    .grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 7px; }
+    .lv { border: 2px solid var(--line); background: #fff; border-radius: 13px; min-height: 52px; padding: 4px 2px; font-weight: 900; font-size: 18px; line-height: 1.15; cursor: pointer; }
+    .lv small { display: block; font-size: 11px; font-weight: 800; color: var(--muted); }
+    .lv.done { background: #fff1cf; border-color: #f4c765; }
+    .lv.next { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(255, 159, 28, .35); }
+    .lv:disabled { opacity: .45; cursor: default; }
+    .box { border: 2px solid var(--line); border-radius: 16px; padding: 10px; margin-top: 12px; }
+    .box .world { margin-top: 0; }
+    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+    .seg button { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 8px 4px; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .seg button.on { border-color: var(--accent); background: #fff1dc; }
+    .row { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
+    .row input { flex: 1; min-width: 0; border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; font-weight: 800; user-select: text; -webkit-user-select: text; }
+    .btn { flex: 1; border: none; border-radius: 14px; padding: 12px 10px; font-weight: 900; font-size: 16px; cursor: pointer; background: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, .14); text-decoration: none; color: var(--ink); display: grid; place-items: center; line-height: 1.2; }
+    .btn:active { transform: translateY(2px); box-shadow: none; }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 3px 0 var(--accent-dark); }
+    .btn-small { flex: none; }
+    .col { display: grid; gap: 9px; margin-top: 10px; }
+    .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
+    .links .btn { font-size: 14px; padding: 9px 6px; }
+    .opt { display: flex; align-items: center; gap: 9px; text-align: left; font-weight: 800; font-size: 15px; padding: 5px 2px; cursor: pointer; }
+    .opt input { width: 21px; height: 21px; flex: none; accent-color: var(--accent); margin: 0; }
+    .help { text-align: left; padding-left: 20px; margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; }
+    @media (orientation: landscape) and (min-width: 640px) {
+      .modal { width: min(100%, 680px); }
+      .grid { grid-template-columns: repeat(8, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="view" aria-label="Башня"></canvas>
+
+  <div class="hud" id="hud" hidden>
+    <span class="chip" id="h-hearts"></span>
+    <span class="chip" id="h-stars"></span>
+    <span class="chip name" id="h-name"></span>
+    <span class="space"></span>
+    <button class="icon-btn" id="btn-pause" title="Пауза" aria-label="Пауза">☰</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <button class="demo" id="btn-demo-stop" hidden>🎮 Теперь я сам!</button>
+
+  <div class="controls" id="controls">
+    <div class="pad" id="pad"><span data-k="l">◀</span><span data-k="r">▶</span></div>
+    <button class="door" id="btn-door" aria-label="Войти в дверь" hidden>🚪</button>
+    <button class="jump" id="btn-jump" aria-label="Прыжок">▲</button>
+  </div>
+
+  <div class="overlay" id="menu">
+    <div class="modal">
+      <h1>🏮 Башня</h1>
+      <p>Кто-то погасил фонари на башнях. Котёнок-фонарщик Фитиль бежит наверх, чтобы зажечь их снова!</p>
+      <div id="worlds"></div>
+      <div class="box">
+        <div class="world">🎲 Случайная башня</div>
+        <div class="seg" id="seg-random"><button data-d="easy">🐣 Лёгкая</button><button data-d="mid">🦊 Средняя</button><button data-d="hard">🐲 Трудная</button></div>
+        <div class="row">
+          <input id="seed" inputmode="numeric" maxlength="6" placeholder="номер (любой)" aria-label="Номер башни">
+          <button class="btn btn-primary btn-small" id="btn-random">Построить</button>
+        </div>
+        <p>Каждую башню сначала проходит компьютер, поэтому дойти до верха точно можно. По номеру получится та же самая башня.</p>
+      </div>
+      <div class="box">
+        <label class="opt"><input type="checkbox" id="opt-calm"> Спокойный режим: сердечки не кончаются</label>
+        <label class="opt"><input type="checkbox" id="opt-sound"> Звук</label>
+      </div>
+      <div class="row"><button class="btn" id="btn-help">❓ Как играть</button></div>
+      <div class="links">
+        <a class="btn" href="../">♟️ Шахматы</a>
+        <a class="btn" href="../jamb/">🎲 Ямб</a>
+        <a class="btn" href="../house/">🏠 Дом</a>
+        <a class="btn" href="../gomoku/">⚫ Гомоку</a>
+        <a class="btn" href="../pandas/">🐼 Найди панд</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="help" hidden>
+    <div class="modal">
+      <h2>❓ Как играть</h2>
+      <ul class="help">
+        <li><b>Кнопки:</b> ◀ ▶ — бежать, ▲ — прыгать (держишь дольше — прыжок выше), 🚪 появляется у двери. На клавиатуре: стрелки, пробел — прыжок, ↑ — дверь.</li>
+        <li>🚪 <b>Дверь</b> ведёт сквозь башню на другую сторону.</li>
+        <li>🏮 <b>Фонарики по пути</b> запоминают место: после удара начнёшь оттуда.</li>
+        <li>Упасть не страшно: приземлишься на полку пониже или на землю.</li>
+        <li><b>Полки:</b> хрупкие осыпаются и потом вырастают снова, лёд скользит, лента везёт, пружина подбрасывает. Подъёмники и паромы ездят сами.</li>
+        <li><b>Кляксу и мотылька</b> можно прогнать, прыгнув сверху. <b>Колючки, шипы, капли и сосульки</b> трогать нельзя.</li>
+        <li><b>Погода:</b> ветер толкает, в дождь и снег скользко, в тумане и в грозу плохо видно, а среди звёзд прыжки выше.</li>
+        <li>⭐ Звёздочки собирать необязательно, но до каждой можно добраться.</li>
+        <li>Не получается? «☰ → 👀 Показать, как пройти».</li>
+      </ul>
+      <div class="row"><button class="btn btn-primary" id="btn-help-close">Понятно!</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="pause" hidden>
+    <div class="modal">
+      <h2 id="p-name">Пауза</h2>
+      <p id="p-hint"></p>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-resume">▶️ Дальше</button>
+        <button class="btn" id="btn-restart">🔄 Сначала</button>
+        <button class="btn" id="btn-demo">👀 Показать, как пройти</button>
+        <button class="btn" id="btn-share" hidden>🔗 Поделиться башней</button>
+        <button class="btn" id="btn-menu">🏮 Все башни</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="end" hidden>
+    <div class="modal">
+      <div class="big" id="e-emoji">🏮</div>
+      <h2 id="e-title"></h2>
+      <p id="e-text"></p>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-next"></button>
+        <button class="btn" id="btn-again">🔄 Ещё раз</button>
+        <button class="btn" id="btn-end-menu">🏮 Все башни</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="build" hidden>
+    <div class="modal">
+      <div class="big" id="b-emoji">🏗️</div>
+      <h2 id="b-title">Строю башню…</h2>
+      <p id="b-text"></p>
+    </div>
+  </div>
+
+  <script src="engine.js"></script>
+  <script src="levels.js"></script>
+  <script src="draw.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
