@@ -7,7 +7,7 @@
     // Сад
     { name: 'Первый огонёк', theme: 'garden', weather: 'clear', hint: 'Беги и прыгай вверх, к фонарю на вершине!',
       route: 'f3 u3 f3 g1 u2 k t u2 g1 f3 u3' },
-    { name: 'Ямки и ступеньки', theme: 'garden', weather: 'clear', hint: 'Держи прыжок дольше — прыгнешь выше.',
+    { name: 'Ямки и ступеньки', theme: 'garden', weather: 'clear', hint: 'Прыгай с разбега — так пролетишь дальше.',
       route: 'f2 u2 g1 U1 G1 u2 k g2 u2 t U2 g2 u3 G1' },
     { name: 'Сквозь башню', theme: 'garden', weather: 'clear', hint: 'Дверь ведёт на другую сторону башни. Встань напротив и нажми 🚪.',
       route: 'f3 u3 d u2 U1 g1 k U2 d u2 G1 U1 u2 t u2 U1 d u3' },

@@ -476,7 +476,6 @@
     for (const d of [RIGHT, LEFT]) {
       list.push({ steps: [[d, 6]] }, { steps: [[d, 18]] });
       for (const hold of [8, 16, 26, 90]) list.push({ jump: true, steps: [[d, 2], [d | UP, Math.min(hold, 30)], ...(hold <= 30 ? [[UP, 30 - hold]] : [[d, hold - 30]])] });
-      list.push({ jump: true, steps: [[d, 2], [d | UP, 6], [d, 84]] });      // короткий прыжок
       list.push({ jump: true, steps: [[0, 2], [UP, 14], [d | UP, 16], [d, 60]] }); // сначала вверх, потом вбок
     }
     list.push({ steps: [[0, 10]] }, { steps: [[0, 40]] });

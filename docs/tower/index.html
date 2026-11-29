@@ -47,7 +47,7 @@
     }
     button, input { font: inherit; color: inherit; }
     [hidden] { display: none !important; }
-    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
 
     /* ---------- Верхняя строка ---------- */
     .hud {
@@ -67,19 +67,12 @@
     .toast.on { opacity: 1; }
     .demo { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); transform: translateX(-50%); border: none; background: var(--accent); color: #fff; font-weight: 900; border-radius: 14px; padding: 12px 18px; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 var(--accent-dark); }
 
-    /* ---------- Кнопки на экране ---------- */
-    .controls { position: absolute; left: 0; right: 0; bottom: 0; height: 0; display: none; }
-    body.touch.playing .controls { display: block; }
-    .pad, .jump, .door {
-      position: absolute; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 4px); background: rgba(255, 250, 240, .42);
-      border: 2px solid rgba(255, 255, 255, .6); color: #fff; text-shadow: 0 1px 3px rgba(0, 0, 0, .6); touch-action: none;
-    }
-    .pad { left: max(12px, env(safe-area-inset-left)); width: min(44vw, 176px); height: 84px; border-radius: 26px; display: grid; grid-template-columns: 1fr 1fr; overflow: hidden; }
-    .pad span { display: grid; place-items: center; font-size: 30px; font-weight: 900; }
-    .pad span + span { border-left: 2px solid rgba(255, 255, 255, .45); }
-    .pad span.on, .jump.on { background: rgba(255, 159, 28, .75); }
-    .jump { right: max(12px, env(safe-area-inset-right)); width: 92px; height: 92px; border-radius: 50%; font-size: 34px; font-weight: 900; padding: 0; }
-    .door { right: max(22px, calc(env(safe-area-inset-right) + 10px)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 108px); width: 72px; height: 72px; border-radius: 50%; font-size: 32px; padding: 0; background: rgba(255, 159, 28, .9); animation: pulse 1s infinite; }
+    /* ---------- Жесты ---------- */
+    .stick { position: absolute; left: 0; top: 0; width: 0; height: 0; pointer-events: none; }
+    .stick::before { content: '◀      ▶'; white-space: pre; position: absolute; left: -52px; top: -30px; width: 104px; height: 60px; border-radius: 30px; display: grid; place-items: center; background: rgba(255, 250, 240, .22); border: 2px solid rgba(255, 255, 255, .4); color: rgba(255, 255, 255, .75); font-size: 14px; }
+    .stick i { position: absolute; left: -21px; top: -21px; width: 42px; height: 42px; border-radius: 50%; background: rgba(255, 250, 240, .55); border: 2px solid rgba(255, 255, 255, .8); }
+    .stick.left i, .stick.right i { background: rgba(255, 159, 28, .8); }
+    .door { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: calc(max(14px, env(safe-area-inset-bottom)) + 24px); width: 76px; height: 76px; border-radius: 50%; border: 2px solid rgba(255, 255, 255, .7); font-size: 34px; padding: 0; background: rgba(255, 159, 28, .9); touch-action: none; cursor: pointer; animation: pulse 1s infinite; }
     @keyframes pulse { 50% { transform: scale(1.08); } }
     @media (prefers-reduced-motion: reduce) { .door { animation: none; } }
 
@@ -133,11 +126,8 @@
   <div class="toast" id="toast" role="status" aria-live="polite"></div>
   <button class="demo" id="btn-demo-stop" hidden>🎮 Теперь я сам!</button>
 
-  <div class="controls" id="controls">
-    <div class="pad" id="pad"><span data-k="l">◀</span><span data-k="r">▶</span></div>
-    <button class="door" id="btn-door" aria-label="Войти в дверь" hidden>🚪</button>
-    <button class="jump" id="btn-jump" aria-label="Прыжок">▲</button>
-  </div>
+  <div class="stick" id="stick" hidden><i></i></div>
+  <button class="door" id="btn-door" aria-label="Войти в дверь" hidden>🚪</button>
 
   <div class="overlay" id="menu">
     <div class="modal">
@@ -172,7 +162,8 @@
     <div class="modal">
       <h2>❓ Как играть</h2>
       <ul class="help">
-        <li><b>Кнопки:</b> ◀ ▶ — бежать, ▲ — прыгать (держишь дольше — прыжок выше), 🚪 появляется у двери. На клавиатуре: стрелки, пробел — прыжок, ↑ — дверь.</li>
+        <li>👆 <b>Пальцем</b> в любом месте экрана: тяни влево или вправо — бежит (пока держишь палец), вверх — прыгает. Чтобы прыгнуть ещё раз, снова потяни вверх. У двери коснись экрана или нажми 🚪.</li>
+        <li>⌨️ <b>На клавиатуре:</b> стрелки — бежать, пробел или ↑ — прыжок (держишь дольше — выше), у двери ↑ — войти.</li>
         <li>🚪 <b>Дверь</b> ведёт сквозь башню на другую сторону.</li>
         <li>🏮 <b>Фонарики по пути</b> запоминают место: после удара начнёшь оттуда.</li>
         <li>Упасть не страшно: приземлишься на полку пониже или на землю.</li>
@@ -224,6 +215,7 @@
   <script src="engine.js"></script>
   <script src="levels.js"></script>
   <script src="draw.js"></script>
+  <script src="touch.js"></script>
   <script src="game.js"></script>
 </body>
 </html>

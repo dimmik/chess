@@ -2,7 +2,7 @@
 (function () {
   'use strict';
 
-  const E = window.Tower, LEVELS = window.TowerLevels, { frame } = window.TowerDraw;
+  const E = window.Tower, LEVELS = window.TowerLevels, { frame } = window.TowerDraw, { Swipe, LEASH } = window.TowerTouch;
   const { LEFT, RIGHT, UP, DOOR, EV } = E;
   const $ = (id) => document.getElementById(id);
   const canvas = $('view');
@@ -11,6 +11,8 @@
   const RANDOM = { easy: '🐣 лёгкая', mid: '🦊 средняя', hard: '🐲 трудная' };
   const AHEAD = 2;         // сколько башен открыто после последней пройденной
   const TICK = 1000 / 60;
+  const JUMP_WAIT = 12;    // тактов: сколько помнить жест «вверх», сделанный ещё в воздухе
+  const JUMP_HOLD = 14;    // тактов: прыжок жестом всегда полный, даже если палец сразу убрали
 
   // ---------- Сохранение ----------
 
@@ -106,9 +108,10 @@
   // ---------- Управление ----------
 
   const keys = new Set();          // нажатые клавиши клавиатуры
-  const touches = new Map();       // палец → кнопка
+  let swipe = null, finger = -1;   // жест ведущего пальца и номер этого пальца
   let doorPulse = 0;               // сколько тактов ещё «нажата» дверь
-  const release = () => { keys.clear(); touches.clear(); doorPulse = 0; paintPad(); };
+  let jumpWant = 0, jumpPulse = 0; // прыжок жестом: сколько тактов ждём приземления и сколько ещё «держим» прыжок
+  const release = () => { keys.clear(); swipe = null; finger = -1; doorPulse = jumpWant = jumpPulse = 0; paintStick(); };
 
   const KEY = { ArrowLeft: LEFT, KeyA: LEFT, ArrowRight: RIGHT, KeyD: RIGHT, Space: UP, KeyZ: UP, ArrowUp: UP, KeyW: UP };
   addEventListener('keydown', (e) => {
@@ -131,27 +134,45 @@
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', release);
 
-  function paintPad() {
-    const on = new Set(touches.values());
-    $('pad').children[0].classList.toggle('on', on.has(LEFT));
-    $('pad').children[1].classList.toggle('on', on.has(RIGHT));
-    $('btn-jump').classList.toggle('on', on.has(UP));
+  // Кружок под пальцем: видно, куда потянули.
+  function paintStick() {
+    const el = $('stick');
+    el.hidden = !swipe;
+    if (!swipe) return;
+    el.style.transform = `translate(${swipe.ax}px, ${swipe.y}px)`;
+    el.firstElementChild.style.transform = `translateX(${Math.max(-LEASH, Math.min(LEASH, swipe.x - swipe.ax))}px)`;
+    el.classList.toggle('left', swipe.dir < 0);
+    el.classList.toggle('right', swipe.dir > 0);
   }
-  // Палец можно не отрывать: съехал с ◀ на ▶ — кнопка сменилась.
-  const padSide = (e) => { const r = $('pad').getBoundingClientRect(); return e.clientX < r.left + r.width / 2 ? LEFT : RIGHT; };
-  function hold(el, what) {
-    el.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      unlock();
-      try { el.setPointerCapture(e.pointerId); } catch (err) { /* палец уже убрали */ }
-      touches.set(e.pointerId, what(e));
-      paintPad();
+  const jumpNow = () => { jumpWant = JUMP_WAIT; };
+  // Тянуть можно в любом месте экрана. Второй палец, если он есть, — просто прыжок.
+  canvas.addEventListener('pointerdown', (e) => {
+    if (mode !== 'play' || demo || (e.pointerType === 'mouse' && e.button !== 0)) return;
+    e.preventDefault();
+    unlock();
+    if (swipe) { jumpNow(); return; }
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) { /* палец уже убрали */ }
+    finger = e.pointerId;
+    swipe = new Swipe(e.clientX, e.clientY, e.timeStamp);
+    paintStick();
+  });
+  canvas.addEventListener('pointermove', (e) => {
+    if (!swipe || e.pointerId !== finger) return;
+    // Быстрый рывок браузер может отдать одним событием — разбираем все промежуточные точки.
+    const points = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+    for (const q of points.length ? points : [e]) if (swipe.move(q.clientX, q.clientY, q.timeStamp)) jumpNow();
+    paintStick();
+  });
+  for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+    canvas.addEventListener(ev, (e) => {
+      if (!swipe || e.pointerId !== finger) return;
+      // Короткое касание у двери — войти.
+      if (ev === 'pointerup' && swipe.tap(e.timeStamp) && E.doorNear(L, s) >= 0) doorPulse = 4;
+      swipe = null;
+      finger = -1;
+      paintStick();
     });
-    el.addEventListener('pointermove', (e) => { if (touches.has(e.pointerId)) { touches.set(e.pointerId, what(e)); paintPad(); } });
-    for (const ev of ['pointerup', 'pointercancel', 'lostpointercapture']) el.addEventListener(ev, (e) => { touches.delete(e.pointerId); paintPad(); });
   }
-  hold($('pad'), padSide);
-  hold($('btn-jump'), () => UP);
   $('btn-door').addEventListener('pointerdown', (e) => { e.preventDefault(); unlock(); doorPulse = 4; });
   addEventListener('contextmenu', (e) => { if (mode === 'play') e.preventDefault(); });
   addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') document.body.classList.add('touch'); }, true);
@@ -166,7 +187,13 @@
     }
     let b = 0;
     for (const k of keys) b |= KEY[k] || 0;
-    for (const v of touches.values()) b |= v;
+    if (swipe && swipe.dir) b |= swipe.dir > 0 ? RIGHT : LEFT;
+    // Потянули вверх чуть раньше приземления — прыгнем, как только встанем.
+    if (jumpWant > 0) {
+      jumpWant--;
+      if ((s.on !== E.AIR || s.coy > 0) && !(s.prev & UP)) { jumpPulse = JUMP_HOLD; jumpWant = 0; }
+    }
+    if (jumpPulse > 0) { jumpPulse--; b |= UP; }
     if (doorPulse > 0) { doorPulse--; b |= DOOR; }
     return b;
   }
@@ -218,7 +245,6 @@
   function show(id) {
     for (const k of OVERLAYS) $(k).hidden = k !== id;
     $('hud').hidden = !!id;
-    document.body.classList.toggle('playing', !id && !demo);
     $('btn-demo-stop').hidden = !!id || !demo;
     if (id) hideToast();
   }
@@ -255,7 +281,8 @@
     demo = null;
     demoUsed = false;
     restart();
-    toast(what.seed !== undefined ? `${E.WEATHER[L.weather].icon} ${L.name}: вверх!` : `${E.WEATHER[L.weather].icon} ${LEVELS[what.index].hint}`, 5000);
+    if (what.index === 0 && document.body.classList.contains('touch')) toast('👆 Тяни палец вбок — Фитиль бежит, вверх — прыгает!', 6000);
+    else toast(what.seed !== undefined ? `${E.WEATHER[L.weather].icon} ${L.name}: вверх!` : `${E.WEATHER[L.weather].icon} ${LEVELS[what.index].hint}`, 5000);
   }
 
   function restart() {
