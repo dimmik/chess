@@ -3,6 +3,7 @@
 const assert = require('assert');
 const E = require('../docs/tower/engine.js');
 const LEVELS = require('../docs/tower/levels.js');
+const { Swipe } = require('../docs/tower/touch.js');
 
 const opAt = (L, s) => {
   if (s.on !== E.TILE || s.y === 0) return -1;
@@ -127,6 +128,47 @@ console.log(`20 башен пройдены (и с запасом), звёздо
     assert.strictEqual(s.mode, calm ? 'play' : 'over');
     assert.strictEqual(s.hearts, calm ? E.HEARTS : 0);
   }
+}
+
+// ---------- Управление пальцем ----------
+
+{
+  // Провести палец через точки [x, y, мс от предыдущей]: сколько вышло прыжков и куда бежим в конце.
+  const draw = (...points) => {
+    const g = new Swipe(200, 500, 0);
+    let t = 0, jumps = 0;
+    const dirs = [];
+    for (const [x, y, ms, n = 10] of points) {
+      const x0 = g.x, y0 = g.y;
+      for (let k = 1; k <= n; k++) if (g.move(x0 + (x - x0) * k / n, y0 + (y - y0) * k / n, t + ms * k / n)) jumps++;
+      t += ms;
+      dirs.push(g.dir);
+    }
+    return { g, jumps, dirs, t };
+  };
+  assert.deepStrictEqual(draw([240, 500, 100]).dirs, [1]);
+  assert.deepStrictEqual(draw([160, 500, 100]).dirs, [-1]);
+  assert.deepStrictEqual(draw([205, 503, 100]).dirs, [0]);
+  // Увели палец далеко вправо — для разворота хватает 40 px назад.
+  assert.deepStrictEqual(draw([380, 500, 300], [340, 500, 80]).dirs, [1, -1]);
+  // Вверх — один прыжок, хоть коротко, хоть далеко, хоть одним событием; вниз и вбок — ни одного.
+  for (const y of [470, 400, 300]) assert.strictEqual(draw([200, y, 150]).jumps, 1);
+  assert.strictEqual(draw([200, 420, 30, 1]).jumps, 1);
+  assert.strictEqual(draw([200, 600, 150]).jumps, 0);
+  assert.strictEqual(draw([330, 490, 200]).jumps, 0);
+  // Прыжок на бегу: бежать не перестаём.
+  assert.deepStrictEqual([draw([240, 500, 100], [242, 450, 100]).jumps, ...draw([240, 500, 100], [242, 450, 100]).dirs], [1, 1, 1]);
+  // Наискосок — и бег, и прыжок.
+  assert.deepStrictEqual([draw([250, 450, 120]).jumps, ...draw([250, 450, 120]).dirs], [1, 1]);
+  // Второй прыжок: опустил и снова вверх; или остановился и потянул ещё выше.
+  assert.strictEqual(draw([200, 450, 100], [200, 480, 100], [200, 440, 100]).jumps, 2);
+  assert.strictEqual(draw([200, 450, 100], [200, 450, 400, 1], [200, 410, 100]).jumps, 2);
+  // Палец дрожит и медленно сползает вверх при беге — случайных прыжков нет.
+  assert.strictEqual(draw([240, 500, 100], [243, 440, 3000, 180]).jumps, 0);
+  // Касание без движения — это касание, а жест или долгое удержание — нет.
+  assert.ok(new Swipe(10, 10, 0).tap(120));
+  assert.ok(!new Swipe(10, 10, 0).tap(900));
+  assert.ok(!draw([240, 500, 100]).g.tap(120));
 }
 
 // ---------- Случайные башни ----------
