@@ -1,0 +1,200 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Высота окна в px вместо 100dvh. В установленном приложении Chrome после перехода
+    // между страницами оставляет у 100dvh старое значение (на 56px больше экрана),
+    // и нижние кнопки уезжают за край. innerHeight при этом верный.
+    (function () {
+      var root = document.documentElement;
+      function setVh() { root.style.setProperty('--vh', window.innerHeight + 'px'); }
+      setVh();
+      addEventListener('resize', setVh);
+      addEventListener('pageshow', setVh);
+      if (window.visualViewport) visualViewport.addEventListener('resize', setVh);
+      addEventListener('load', function () { setVh(); setTimeout(setVh, 300); setTimeout(setVh, 1000); });
+    })();
+  </script>
+  <title>Поляна</title>
+  <meta name="description" content="Спокойная игра для малышей: поливай растения, ищи по следам грустных духов и помогай им вещами из домика.">
+  <meta name="theme-color" content="#4f9a4a">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🌿</text></svg>">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Поляна">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #2f4032;
+      --muted: #66765f;
+      --accent: #ff9f1c;
+      --accent-dark: #d97f06;
+      --card: #fffaf0;
+      --line: #e6dcc6;
+      --vh: 100vh;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      height: var(--vh); overflow: hidden; position: relative; background: #2f6b3c; color: var(--ink);
+      font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    button { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+
+    /* ---------- Вверху: день и дела ---------- */
+    .hud { position: absolute; top: 0; left: 0; right: 0; padding: max(8px, env(safe-area-inset-top)) max(10px, env(safe-area-inset-right)) 0 max(10px, env(safe-area-inset-left)); display: flex; align-items: flex-start; gap: 6px; pointer-events: none; }
+    .tasks { flex: 1; display: flex; flex-wrap: wrap; gap: 5px; }
+    .chip { background: rgba(255, 250, 240, .93); border-radius: 12px; padding: 5px 9px; font-weight: 900; font-size: 15px; white-space: nowrap; line-height: 1.35; }
+    .chip.ok { background: #d8f3c9; color: #2d7a34; }
+    .chip.bed { background: #5f6caf; color: #fff; }
+    .icon-btn { pointer-events: auto; border: none; background: var(--card); border-radius: 12px; width: 42px; height: 42px; font-size: 19px; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, .22); flex: none; }
+
+    .toast {
+      position: absolute; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 84px); transform: translateX(-50%); width: max-content; max-width: min(92vw, 480px);
+      background: rgba(47, 64, 50, .93); color: #fff; border-radius: 14px; padding: 9px 14px; font-weight: 800; font-size: 15px; line-height: 1.35; text-align: center;
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+    }
+    .toast.on { opacity: 1; }
+
+    /* ---------- Внизу: рюкзак ---------- */
+    .bag { position: absolute; left: 50%; bottom: max(10px, env(safe-area-inset-bottom)); transform: translateX(-50%); display: flex; align-items: center; gap: 7px; background: rgba(168, 112, 61, .92); border-radius: 20px; padding: 7px 10px; box-shadow: 0 3px 10px rgba(0, 0, 0, .25); }
+    .bag .label { font-size: 24px; }
+    .slot { position: relative; width: 60px; height: 60px; border: none; border-radius: 14px; background: rgba(255, 245, 225, .45); padding: 0; cursor: pointer; overflow: hidden; }
+    .slot.full { background: #fff6e3; }
+    .slot canvas { width: 100%; height: 100%; display: block; }
+    .slot .water { position: absolute; left: 6px; right: 6px; bottom: 4px; height: 7px; border-radius: 4px; background: #d7e6ee; overflow: hidden; }
+    .slot .water i { display: block; height: 100%; background: #3fa9e8; border-radius: 4px; }
+    .slot.pop { animation: pop .35s; }
+    @keyframes pop { 40% { transform: scale(1.18); } }
+
+    @media (orientation: landscape) and (max-height: 560px) {
+      .bag { left: auto; right: max(10px, env(safe-area-inset-right)); transform: none; flex-direction: column; }
+      .bag .label { display: none; }
+      .toast { bottom: auto; top: max(8px, env(safe-area-inset-top)); max-width: 46vw; }
+    }
+
+    /* ---------- Окна ---------- */
+    .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(25, 45, 30, .5); padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+    .modal { width: min(100%, 460px); max-height: calc(var(--vh) - 24px); overflow: auto; touch-action: pan-y; background: var(--card); border-radius: 22px; padding: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); text-align: center; }
+    .modal h2 { margin: 0 0 6px; font-size: 25px; font-weight: 900; }
+    .modal p { margin: 7px 0; line-height: 1.42; font-weight: 600; font-size: 16px; }
+    .pics { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; margin: 4px 0; }
+    .pics canvas { width: 104px; height: 104px; }
+    .col { display: grid; gap: 9px; margin-top: 12px; }
+    .btn { border: none; border-radius: 14px; padding: 12px 10px; font-weight: 900; font-size: 16px; cursor: pointer; background: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, .14); text-decoration: none; color: var(--ink); display: grid; place-items: center; line-height: 1.2; }
+    .btn:active { transform: translateY(2px); box-shadow: none; }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 3px 0 var(--accent-dark); font-size: 18px; }
+    .help { text-align: left; padding-left: 20px; margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; }
+    .links { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 12px; }
+    .links .btn { font-size: 14px; padding: 9px 6px; }
+    .book { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+    .card { border: 2px solid var(--line); border-radius: 14px; padding: 6px 3px; background: #fff; font-weight: 900; font-size: 14px; line-height: 1.25; }
+    .card canvas { width: 100%; height: 76px; display: block; }
+    .card small { display: block; font-weight: 700; font-size: 12px; color: var(--muted); }
+    .card.no { opacity: .55; }
+    .sub { text-align: left; font-weight: 900; margin: 12px 2px 6px; }
+    .bar { height: 14px; border-radius: 7px; background: #e3ecd9; overflow: hidden; margin: 6px 0; }
+    .bar i { display: block; height: 100%; background: linear-gradient(90deg, #8fd14f, #3fae5a); border-radius: 7px; }
+    .night { position: absolute; inset: 0; background: #1c2550; display: grid; place-items: center; font-size: 60px; opacity: 0; transition: opacity .8s; pointer-events: none; }
+    .night.on { opacity: 1; }
+    @media (prefers-reduced-motion: reduce) { .slot.pop { animation: none; } }
+  </style>
+</head>
+<body>
+  <canvas id="view" aria-label="Поляна"></canvas>
+
+  <div class="hud">
+    <div class="tasks" id="tasks"></div>
+    <button class="icon-btn" id="btn-hint" title="Подсказка" aria-label="Подсказка">💡</button>
+    <button class="icon-btn" id="btn-menu" title="Меню" aria-label="Меню">☰</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <div class="bag"><span class="label" title="Рюкзак">🎒</span><button class="slot"></button><button class="slot"></button><button class="slot"></button></div>
+
+  <div class="night" id="night">🌙</div>
+
+  <div class="overlay" id="story" hidden>
+    <div class="modal">
+      <h2 id="st-title"></h2>
+      <div class="pics" id="st-pics"></div>
+      <div id="st-text"></div>
+      <div class="col"><button class="btn btn-primary" id="btn-story"></button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="menu" hidden>
+    <div class="modal">
+      <h2>🌿 Поляна</h2>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-resume">▶️ Дальше</button>
+        <button class="btn" id="btn-book">📖 Книга поляны</button>
+        <button class="btn" id="btn-help">❓ Как играть</button>
+        <button class="btn" id="btn-sound"></button>
+        <button class="btn" id="btn-new">🔄 Начать заново</button>
+      </div>
+      <div class="links">
+        <a class="btn" href="../">♟️ Шахматы</a>
+        <a class="btn" href="../tower/">🏮 Башня</a>
+        <a class="btn" href="../house/">🏠 Дом</a>
+        <a class="btn" href="../jamb/">🎲 Ямб</a>
+        <a class="btn" href="../gomoku/">⚫ Гомоку</a>
+        <a class="btn" href="../pandas/">🐼 Найди панд</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="confirm" hidden>
+    <div class="modal">
+      <h2>Начать заново?</h2>
+      <p>Растения, друзья и звери на поляне начнутся с самого начала.</p>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-no">Нет, играем дальше</button>
+        <button class="btn" id="btn-yes">Да, заново</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="help" hidden>
+    <div class="modal">
+      <h2>❓ Как играть</h2>
+      <ul class="help">
+        <li>👆 <b>Веди пальцем</b>, и ёжик Тимка пойдёт за ним. <b>Коснись</b> растения, куста, духа или домика, и он сам подойдёт и всё сделает. На клавиатуре: стрелки и пробел.</li>
+        <li>🏠 <b>В домике</b> коснись вещи, чтобы взять её, и ещё раз, чтобы положить обратно. В рюкзак помещаются три вещи.</li>
+        <li>💧 <b>Полив:</b> растения с капелькой хотят пить. Набери воды в лейку из пруда или колодца. Если поливать каждый раз, когда попросят, росток вырастет и зацветёт.</li>
+        <li>🌰 <b>Посадка:</b> возьми семена и коснись пустой грядки.</li>
+        <li>👻 <b>Духи</b> вредят растениям, потому что им самим плохо. У больных растений ищи <b>следы</b>: они приведут почти к самому укрытию. Загляни в куст, пень или дупло, из которого кто-то выглядывает.</li>
+        <li>💛 <b>Помощь:</b> нужная вещь нарисована над духом. Она же лечит растения, которым он навредил. Подобревший дух станет другом и подарит подарок, он будет лежать на полке в домике.</li>
+        <li>🐰 Чем живее поляна, тем больше зверей придёт сюда жить.</li>
+        <li>🛏️ Когда все дела сделаны, иди в домик и ложись спать. Наступит новый день.</li>
+        <li>💡 покажет, что делать дальше. Проиграть здесь нельзя, и спешить некуда.</li>
+      </ul>
+      <div class="col"><button class="btn btn-primary" id="btn-help-close">Понятно!</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="book" hidden>
+    <div class="modal">
+      <h2>📖 Книга поляны</h2>
+      <p id="bk-life"></p>
+      <div class="bar"><i id="bk-bar"></i></div>
+      <div class="sub">Духи</div>
+      <div class="book" id="bk-spirits"></div>
+      <div class="sub">Звери</div>
+      <div class="book" id="bk-animals"></div>
+      <div class="col"><button class="btn btn-primary" id="btn-book-close">Закрыть</button></div>
+    </div>
+  </div>
+
+  <script src="glade.js"></script>
+  <script src="draw.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
