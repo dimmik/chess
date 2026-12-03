@@ -1,0 +1,226 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <script>
+    // Высота окна в px вместо 100dvh. В установленном приложении Chrome после перехода
+    // между страницами оставляет у 100dvh старое значение (на 56px больше экрана),
+    // и нижние кнопки уезжают за край. innerHeight при этом верный.
+    (function () {
+      var root = document.documentElement;
+      function setVh() { root.style.setProperty('--vh', window.innerHeight + 'px'); }
+      setVh();
+      addEventListener('resize', setVh);
+      addEventListener('pageshow', setVh);
+      if (window.visualViewport) visualViewport.addEventListener('resize', setVh);
+      addEventListener('load', function () { setVh(); setTimeout(setVh, 300); setTimeout(setVh, 1000); });
+    })();
+  </script>
+  <title>Лягушонок</title>
+  <meta name="description" content="Лягушонок стреляет шариками по цепочке, которая катится к нему по жёлобу: собери три одного цвета! 25 уровней, бонусы и случайные уровни.">
+  <meta name="theme-color" content="#2f7f73">
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🐸</text></svg>">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-title" content="Лягушонок">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;800;900&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      --ink: #213a35;
+      --muted: #5f746f;
+      --accent: #37b24d;
+      --accent-dark: #2b8a3e;
+      --card: #fbfff4;
+      --line: #d5e6cf;
+      --vh: 100vh;
+      color-scheme: light;
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; }
+    body {
+      height: var(--vh); overflow: hidden; position: relative; background: #2f7f73; color: var(--ink);
+      font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+      -webkit-tap-highlight-color: transparent; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;
+    }
+    button, input { font: inherit; color: inherit; }
+    [hidden] { display: none !important; }
+    #view { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair; }
+
+    /* ---------- Верхняя строка ---------- */
+    .hud {
+      position: absolute; top: 0; left: 0; right: 0; display: flex; align-items: center; gap: 6px; pointer-events: none;
+      padding: max(6px, env(safe-area-inset-top)) max(8px, env(safe-area-inset-right)) 0 max(8px, env(safe-area-inset-left));
+      height: calc(max(6px, env(safe-area-inset-top)) + 44px);
+    }
+    .chip { background: rgba(251, 255, 244, .92); border-radius: 12px; padding: 5px 9px; font-weight: 900; font-size: 15px; white-space: nowrap; line-height: 1.3; }
+    .chip.name { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    .bar { flex: 1 1 60px; min-width: 40px; height: 14px; border-radius: 8px; background: rgba(0, 0, 0, .25); overflow: hidden; border: 2px solid rgba(255, 255, 255, .7); }
+    .bar i { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #ffd43b, #69db7c); transition: width .3s; }
+    .fx { display: flex; gap: 4px; }
+    .fx .chip { padding: 5px 7px; }
+    .icon-btn { pointer-events: auto; border: none; background: var(--card); border-radius: 12px; width: 40px; height: 40px; font-size: 19px; cursor: pointer; box-shadow: 0 2px 0 rgba(0, 0, 0, .25); flex: none; }
+    @media (max-width: 380px) { .chip { font-size: 13px; padding: 4px 7px; } #h-score { display: none; } }
+
+    .toast {
+      position: absolute; left: 50%; bottom: calc(max(10px, env(safe-area-inset-bottom)) + 8px); transform: translateX(-50%); width: max-content; max-width: min(92vw, 480px);
+      background: rgba(25, 50, 45, .9); color: #fff; border-radius: 14px; padding: 9px 14px; font-weight: 800; font-size: 15px; text-align: center;
+      opacity: 0; transition: opacity .25s; pointer-events: none;
+    }
+    .toast.on { opacity: 1; }
+    body.demo-on .toast { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 66px); }
+    .demo { position: absolute; left: 50%; bottom: calc(max(14px, env(safe-area-inset-bottom)) + 6px); transform: translateX(-50%); border: none; background: var(--accent); color: #fff; font-weight: 900; border-radius: 14px; padding: 12px 18px; white-space: nowrap; cursor: pointer; box-shadow: 0 3px 0 var(--accent-dark); }
+
+    /* ---------- Окна ---------- */
+    .overlay { position: absolute; inset: 0; display: grid; place-items: center; background: rgba(15, 40, 35, .5); padding: max(12px, env(safe-area-inset-top)) 12px max(12px, env(safe-area-inset-bottom)); }
+    .modal { width: min(100%, 520px); max-height: calc(var(--vh) - 24px); overflow: auto; touch-action: pan-y; background: var(--card); border-radius: 22px; padding: 16px; box-shadow: 0 20px 50px rgba(0, 0, 0, .4); text-align: center; }
+    .modal h1 { margin: 0; font-size: 30px; font-weight: 900; }
+    .modal h2 { margin: 0 0 6px; font-size: 24px; font-weight: 900; }
+    .modal p { margin: 6px 0; line-height: 1.4; font-weight: 600; color: var(--muted); font-size: 15px; }
+    .big { font-size: 56px; line-height: 1.1; }
+    .stars { font-size: 34px; letter-spacing: 4px; margin: 4px 0; }
+    .world { text-align: left; font-weight: 900; margin: 10px 2px 5px; font-size: 15px; }
+    .grid { display: grid; grid-template-columns: repeat(5, 1fr); gap: 7px; }
+    .lv { border: 2px solid var(--line); background: #fff; border-radius: 13px; min-height: 52px; padding: 4px 2px; font-weight: 900; font-size: 18px; line-height: 1.15; cursor: pointer; }
+    .lv small { display: block; font-size: 11px; font-weight: 800; color: var(--muted); white-space: nowrap; }
+    .lv.done { background: #ebfbdc; border-color: #8ce99a; }
+    .lv.next { border-color: var(--accent); box-shadow: 0 0 0 2px rgba(55, 178, 77, .35); }
+    .lv:disabled { opacity: .45; cursor: default; }
+    .box { border: 2px solid var(--line); border-radius: 16px; padding: 10px; margin-top: 12px; }
+    .box .world { margin-top: 0; }
+    .seg { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+    .seg button { border: 2px solid var(--line); background: #fff; border-radius: 12px; padding: 8px 4px; font-weight: 800; font-size: 14px; cursor: pointer; }
+    .seg button.on { border-color: var(--accent); background: #ebfbdc; }
+    .row { display: flex; gap: 8px; margin-top: 8px; align-items: stretch; }
+    .row input { flex: 1; min-width: 0; border: 2px solid var(--line); border-radius: 12px; padding: 8px 10px; font-weight: 800; user-select: text; -webkit-user-select: text; }
+    .btn { flex: 1; border: none; border-radius: 14px; padding: 12px 10px; font-weight: 900; font-size: 16px; cursor: pointer; background: #fff; box-shadow: 0 3px 0 rgba(0, 0, 0, .14); text-decoration: none; color: var(--ink); display: grid; place-items: center; line-height: 1.2; }
+    .btn:active { transform: translateY(2px); box-shadow: none; }
+    .btn-primary { background: var(--accent); color: #fff; box-shadow: 0 3px 0 var(--accent-dark); }
+    .btn-small { flex: none; }
+    .col { display: grid; gap: 9px; margin-top: 10px; }
+    .links { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px; margin-top: 12px; }
+    .links .btn { font-size: 14px; padding: 9px 6px; }
+    .opt { display: flex; align-items: center; gap: 9px; text-align: left; font-weight: 800; font-size: 15px; padding: 5px 2px; cursor: pointer; }
+    .opt input { width: 21px; height: 21px; flex: none; accent-color: var(--accent); margin: 0; }
+    .help { text-align: left; padding-left: 20px; margin: 6px 0; font-weight: 600; font-size: 15px; line-height: 1.45; }
+    .bonuses { display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; text-align: left; align-items: center; font-size: 15px; font-weight: 600; margin: 8px 4px; }
+    .bonuses b { font-size: 22px; }
+    @media (orientation: landscape) and (min-width: 640px) {
+      .modal { width: min(100%, 680px); }
+      .grid { grid-template-columns: repeat(10, 1fr); }
+    }
+  </style>
+</head>
+<body>
+  <canvas id="view" aria-label="Лягушонок"></canvas>
+
+  <div class="hud" id="hud" hidden>
+    <span class="chip name" id="h-name"></span>
+    <span class="bar" title="Сколько шариков уже лопнуло"><i id="h-bar"></i></span>
+    <span class="fx" id="h-fx"></span>
+    <span class="chip" id="h-score"></span>
+    <button class="icon-btn" id="btn-pause" title="Пауза" aria-label="Пауза">☰</button>
+  </div>
+  <div class="toast" id="toast" role="status" aria-live="polite"></div>
+  <button class="demo" id="btn-demo-stop" hidden>🎮 Теперь я сам!</button>
+
+  <div class="overlay" id="menu">
+    <div class="modal">
+      <h1>🐸 Лягушонок</h1>
+      <p>К лягушонку по жёлобу катятся шарики. Стреляй и собирай три одного цвета, чтобы шарики не докатились!</p>
+      <div id="worlds"></div>
+      <div class="box">
+        <div class="world">🎲 Случайный уровень</div>
+        <div class="seg" id="seg-random"><button data-d="easy">🐣 Лёгкий</button><button data-d="mid">🦊 Средний</button><button data-d="hard">🐲 Трудный</button></div>
+        <div class="row">
+          <input id="seed" inputmode="numeric" maxlength="6" placeholder="номер (любой)" aria-label="Номер уровня">
+          <button class="btn btn-primary btn-small" id="btn-random">Играть</button>
+        </div>
+        <p>Каждый уровень сначала проходит компьютер, поэтому пройти его точно можно. По номеру получится тот же самый уровень.</p>
+      </div>
+      <div class="box">
+        <label class="opt"><input type="checkbox" id="opt-calm"> Спокойный режим: шарики катятся медленнее</label>
+        <label class="opt"><input type="checkbox" id="opt-sound"> Звук</label>
+      </div>
+      <div class="row"><button class="btn" id="btn-help">❓ Как играть</button></div>
+      <div class="links">
+        <a class="btn" href="../">♟️ Шахматы</a>
+        <a class="btn" href="../jamb/">🎲 Ямб</a>
+        <a class="btn" href="../tower/">🏮 Башня</a>
+        <a class="btn" href="../glade/">🌿 Поляна</a>
+        <a class="btn" href="../house/">🏠 Дом</a>
+        <a class="btn" href="../gomoku/">⚫ Гомоку</a>
+        <a class="btn" href="../pandas/">🐼 Найди панд</a>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="help" hidden>
+    <div class="modal">
+      <h2>❓ Как играть</h2>
+      <ul class="help">
+        <li>👆 <b>Коснись поля</b> — лягушонок повернётся туда. Отпусти палец — он плюнет шариком. Можно вести пальцем и прицеливаться.</li>
+        <li>🐸 <b>Коснись лягушонка</b> — он поменяет шарик во рту на тот, что у него на спине.</li>
+        <li>🔴🔴🔴 <b>Три одинаковых</b> рядом и больше лопаются. Если после этого по краям дырки сойдутся одинаковые цвета, цепочка откатится назад, и они тоже лопнут.</li>
+        <li>🚫 Не дай шарикам докатиться до лягушонка! Когда они близко, конец жёлоба краснеет.</li>
+        <li>⭐ Три звёздочки — если шарики так и не подобрались близко.</li>
+        <li>🖱️ <b>Мышкой:</b> целься и щёлкай; правая кнопка — поменять шарик. ⌨️ <b>Клавиши:</b> стрелки ← → — повернуть, пробел — выстрел, ↓ — поменять.</li>
+      </ul>
+      <div class="world">Бонусы — шарики с картинками. Лопни такой шарик вместе с соседями:</div>
+      <div class="bonuses" id="bonus-list"></div>
+      <div class="row"><button class="btn btn-primary" id="btn-help-close">Понятно!</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="intro" hidden>
+    <div class="modal">
+      <div class="big" id="i-emoji">🐸</div>
+      <h2 id="i-title"></h2>
+      <p id="i-text"></p>
+      <div class="col"><button class="btn btn-primary" id="btn-go">Играть!</button></div>
+    </div>
+  </div>
+
+  <div class="overlay" id="pause" hidden>
+    <div class="modal">
+      <h2 id="p-name">Пауза</h2>
+      <p id="p-hint"></p>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-resume">▶️ Дальше</button>
+        <button class="btn" id="btn-restart">🔄 Сначала</button>
+        <button class="btn" id="btn-demo">👀 Покажи, как играть</button>
+        <button class="btn" id="btn-share" hidden>🔗 Поделиться уровнем</button>
+        <button class="btn" id="btn-menu">🐸 Все уровни</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="end" hidden>
+    <div class="modal">
+      <div class="big" id="e-emoji">🐸</div>
+      <h2 id="e-title"></h2>
+      <div class="stars" id="e-stars"></div>
+      <p id="e-text"></p>
+      <div class="col">
+        <button class="btn btn-primary" id="btn-next"></button>
+        <button class="btn" id="btn-again">🔄 Ещё раз</button>
+        <button class="btn" id="btn-end-menu">🐸 Все уровни</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="overlay" id="build" hidden>
+    <div class="modal">
+      <div class="big">🛠️</div>
+      <h2 id="b-title">Готовлю уровень…</h2>
+      <p>И проверяю, что его можно пройти.</p>
+    </div>
+  </div>
+
+  <script src="frog.js"></script>
+  <script src="draw.js"></script>
+  <script src="game.js"></script>
+</body>
+</html>
