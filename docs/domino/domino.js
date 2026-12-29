@@ -144,12 +144,19 @@
     return true;
   }
 
-  // «Рыба»: базар пуст, и ходить не может никто.
-  const blocked = (st) => !!st.chain && !st.bazaar.length && !canPlay(st, 0) && !canPlay(st, 1);
+  // Подходит ли к концам e хоть одна кость, которой ещё нет на столе (в руках или в базаре).
+  const open = (e, tiles) => tiles.some((t) => has(t, e[0]) || has(t, e[1]));
+
+  // «Рыба»: ни одна кость вне стола к концам не подходит. Так бывает, когда на обоих концах одно число и все
+  // 7 костей с ним уже выложены, — тогда кон кончается сразу, базар не добирают. Ещё — когда базар пуст
+  // и ходить не может никто.
+  const blocked = (st) => !!st.chain && !open(ends(st), [...st.hands[0], ...st.hands[1], ...st.bazaar]);
 
   function fish(st) {
-    const a = pips(st.hands[0]), b = pips(st.hands[1]);
+    const a = pips(st.hands[0]), b = pips(st.hands[1]), e = ends(st);
     finish(st, a === b ? -1 : a < b ? 0 : 1, 'fish');
+    // Концы «закрыты» числом n: все кости с ним на столе.
+    if (e[0] === e[1]) st.result.closed = e[0];
   }
 
   function finish(st, w, how) {
@@ -241,6 +248,11 @@
   function playout(e, hands, bazaar, turn, r) {
     let passes = 0;
     for (let guard = 0; guard < 200; guard++) {
+      // Рыба сразу, если к концам больше ничего не подходит.
+      if (!open(e, [...hands[0], ...hands[1], ...bazaar])) {
+        const a = pips(hands[0]), b = pips(hands[1]);
+        return a === b ? 0 : a < b ? b : -a;
+      }
       const h = hands[turn];
       const v = { hand: h, ends: e, must: null };
       const ms = viewMoves(v);

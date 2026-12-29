@@ -98,6 +98,19 @@ function setup(h0, h1, bazaar, chain, turn = 0) {
   assert.strictEqual(s2.result.winner, -1);
   assert.deepStrictEqual(s2.scores, [0, 0]);
 }
+{ // Рыба сразу, как только концы закрыты: все кости с пятёркой на столе, хотя в базаре ещё есть кости.
+  const chain = {
+    c: { a: 5, b: 5, p: 1 },
+    L: [{ a: 5, b: 1, p: 0 }, { a: 1, b: 0, p: 1 }, { a: 0, b: 5, p: 0 }],
+    R: [{ a: 5, b: 2, p: 1 }, { a: 2, b: 3, p: 0 }, { a: 3, b: 5, p: 1 }, { a: 5, b: 4, p: 0 }, { a: 4, b: 6, p: 1 }],
+  };
+  const st = setup([[6, 5], [0, 0]], [[1, 1], [2, 2]], [[3, 3], [6, 6]], chain, 0);
+  D.play(st, 0, 0, 'R');
+  assert.deepStrictEqual(D.ends(st), [5, 5]);
+  assert.strictEqual(st.phase, 'over', 'концы закрыты — кон кончился');
+  assert.deepStrictEqual([st.result.how, st.result.winner, st.result.points, st.result.closed], ['fish', 0, 6, 5]);
+  assert.strictEqual(st.bazaar.length, 2, 'базар не добирали');
+}
 { // Партия до 50: как только кто-то набрал — конец.
   const st = setup([[3, 4]], [[6, 6], [6, 5]], [], { c: { a: 1, b: 3, p: 1 }, L: [], R: [] });
   st.target = 50; st.scores = [30, 45];
@@ -149,7 +162,17 @@ function setup(h0, h1, bazaar, chain, turn = 0) {
         assert.ok(!st.hands[q].some((t) => D.has(t, n)), `у игрока ${q} есть ${n}, хотя записано, что нет`);
         lacksChecked++;
       }
-      if (st.phase !== 'play' && st.result.how === 'fish') fishes++;
+      if (st.phase !== 'play' && st.result.how === 'fish') {
+        fishes++;
+        const e = D.ends(st);
+        assert.strictEqual(e[0], e[1], 'в рыбе на концах всегда одно число');
+        assert.strictEqual(st.result.closed, e[0]);
+      }
+      // Пока кон идёт, к концам что-то ещё подходит — значит, из базара берут не впустую.
+      if (st.phase === 'play' && st.chain) {
+        const e = D.ends(st);
+        assert.ok([...st.hands[0], ...st.hands[1], ...st.bazaar].some((t) => D.has(t, e[0]) || D.has(t, e[1])), 'кон идёт, хотя ходить некому');
+      }
       assert.ok(D.valid(JSON.parse(JSON.stringify(st))), 'сохранение подходит');
     }
     assert.strictEqual(st.phase, 'match', `партия ${m} не закончилась`);
